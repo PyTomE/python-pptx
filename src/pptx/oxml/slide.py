@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Callable, cast
 from pptx.oxml import parse_from_template, parse_xml
 from pptx.oxml.dml.fill import CT_GradientFillProperties
 from pptx.oxml.ns import nsdecls
-from pptx.oxml.simpletypes import XsdString
+from pptx.oxml.simpletypes import ST_PositiveFixedPercentage, XsdBoolean, XsdString
 from pptx.oxml.xmlchemy import (
     BaseOxmlElement,
     Choice,
@@ -174,6 +174,13 @@ class CT_Slide(_BaseSlideElement):
     def bg(self):
         """Return `p:bg` grandchild or None if not present."""
         return self.cSld.bg
+
+    def get_video(self, shape_id: int) -> CT_TLMediaNodeVideo | None:
+        """The `p:video` timing element of the movie shape `shape_id`, `None` if it has none."""
+        videos = self.xpath(
+            "./p:timing//p:video[p:cMediaNode/p:tgtEl/p:spTgt/@spid='%d']" % shape_id
+        )
+        return videos[0] if videos else None
 
     def get_or_add_childTnLst(self):
         """Return parent element for a new `p:video` child element.
@@ -343,5 +350,38 @@ class CT_TLMediaNodeVideo(BaseOxmlElement):
     """`p:video` element, specifying video media details."""
 
     _tag_seq = ("p:cMediaNode",)
-    cMediaNode = OneAndOnlyOne("p:cMediaNode")
+    cMediaNode: CT_TLCommonMediaNodeData = OneAndOnlyOne(  # pyright: ignore[reportAssignmentType]
+        "p:cMediaNode"
+    )
     del _tag_seq
+
+    fullScrn: bool = OptionalAttribute(  # pyright: ignore[reportAssignmentType]
+        "fullScrn", XsdBoolean, default=False
+    )
+
+
+class CT_TLCommonMediaNodeData(BaseOxmlElement):
+    """`p:cMediaNode` element, the playback settings of a video or audio clip.
+
+    `vol` reads and writes as a float between 0.0 and 1.0; the XML holds 1000ths of a percent.
+    """
+
+    cTn: CT_TLCommonTimeNodeData = OneAndOnlyOne("p:cTn")  # pyright: ignore[reportAssignmentType]
+
+    vol: float = OptionalAttribute(  # pyright: ignore[reportAssignmentType]
+        "vol", ST_PositiveFixedPercentage, default=0.5
+    )
+    mute: bool = OptionalAttribute(  # pyright: ignore[reportAssignmentType]
+        "mute", XsdBoolean, default=False
+    )
+    showWhenStopped: bool = OptionalAttribute(  # pyright: ignore[reportAssignmentType]
+        "showWhenStopped", XsdBoolean, default=True
+    )
+
+
+class CT_TLCommonTimeNodeData(BaseOxmlElement):
+    """`p:cTn` element, one node of the slide's timing tree."""
+
+    repeatCount: str | None = OptionalAttribute(  # pyright: ignore[reportAssignmentType]
+        "repeatCount", XsdString
+    )

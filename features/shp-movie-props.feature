@@ -22,3 +22,41 @@ Feature: Movie shape properties
   Scenario: Movie.media_format
     Given a movie shape
      Then movie.media_format is a _MediaFormat object
+
+
+  Scenario Outline: Movie playback option defaults
+    Given a new movie shape
+     Then the <option> playback option of the movie is <default>
+
+    Examples: playback options of a movie that was just added
+      | option                | default |
+      | loop                  | False   |
+      | volume                | 0.8     |
+      | muted                 | False   |
+      | hide_when_not_playing | False   |
+      | full_screen           | False   |
+
+
+  Scenario Outline: Assign a playback option of a movie
+    Given a new movie shape
+     When I assign <value> to the <option> playback option of the movie
+     Then the <option> playback option of the movie is <value>
+
+    Examples: playback options
+      | option                | value |
+      | loop                  | True  |
+      | volume                | 0.3   |
+      | muted                 | True  |
+      | hide_when_not_playing | True  |
+      | full_screen           | True  |
+
+
+  Scenario: Playback options passed to add_movie()
+    Given a movie added with all playback options set
+     Then every playback option of the movie is the one that was set
+
+
+  Scenario: Playback options survive saving and loading
+    Given a movie added with all playback options set
+     When I save the presentation and load the movie back
+     Then every playback option of the movie is the one that was set

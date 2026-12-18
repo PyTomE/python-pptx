@@ -553,6 +553,12 @@ class SlideShapes(_BaseGroupShapes):
         height: Length,
         poster_frame_image: str | IO[bytes] | None = None,
         mime_type: str = CT.VIDEO,
+        *,
+        loop: bool | None = None,
+        volume: float | None = None,
+        muted: bool | None = None,
+        hide_when_not_playing: bool | None = None,
+        full_screen: bool | None = None,
     ) -> GraphicFrame:
         """Return newly added movie shape displaying video in `movie_file`.
 
@@ -570,6 +576,9 @@ class SlideShapes(_BaseGroupShapes):
         Return a newly added movie shape to the slide, positioned at (`left`, `top`), having size
         (`width`, `height`), and containing `movie_file`. Before the video is started,
         `poster_frame_image` is displayed as a placeholder for the video.
+
+        The keyword-only arguments set the playback options of the same name on the new |Movie|
+        (see its properties of the same names); one left at |None| keeps PowerPoint's default.
         """
         movie_pic = _MoviePicElementCreator.new_movie_pic(
             self,
@@ -584,7 +593,17 @@ class SlideShapes(_BaseGroupShapes):
         )
         self._spTree.append(movie_pic)
         self._add_video_timing(movie_pic)
-        return cast(GraphicFrame, self._shape_factory(movie_pic))
+        movie = self._shape_factory(movie_pic)
+        for name, value in (
+            ("loop", loop),
+            ("volume", volume),
+            ("muted", muted),
+            ("hide_when_not_playing", hide_when_not_playing),
+            ("full_screen", full_screen),
+        ):
+            if value is not None:
+                setattr(movie, name, value)
+        return cast(GraphicFrame, movie)
 
     def add_table(
         self, rows: int, cols: int, left: Length, top: Length, width: Length, height: Length

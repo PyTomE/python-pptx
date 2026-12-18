@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from pptx.dml.line import LineFormat
 from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE, PP_MEDIA_TYPE
@@ -13,6 +13,7 @@ from pptx.util import lazyproperty
 if TYPE_CHECKING:
     from pptx.oxml.shapes.picture import CT_Picture
     from pptx.oxml.shapes.shared import CT_LineProperties
+    from pptx.oxml.slide import CT_Slide, CT_TLMediaNodeVideo
     from pptx.types import ProvidesPart
 
 
@@ -102,6 +103,42 @@ class Movie(_BasePicture):
     and a *poster frame*, the placeholder image that represents the video before it is played.
     """
 
+    @property
+    def full_screen(self) -> bool:
+        """|True| when the movie plays full screen. Read/write, default |False|."""
+        video = self._video
+        return False if video is None else video.fullScrn
+
+    @full_screen.setter
+    def full_screen(self, value: bool):
+        self._get_or_add_video().fullScrn = value
+
+    @property
+    def hide_when_not_playing(self) -> bool:
+        """|True| when the movie is hidden except while it plays. Read/write, default |False|.
+
+        The "Hide While Not Playing" option of PowerPoint's Playback tab.
+        """
+        video = self._video
+        return False if video is None else not video.cMediaNode.showWhenStopped
+
+    @hide_when_not_playing.setter
+    def hide_when_not_playing(self, value: bool):
+        self._get_or_add_video().cMediaNode.showWhenStopped = not value
+
+    @property
+    def loop(self) -> bool:
+        """|True| when the movie repeats until stopped. Read/write, default |False|.
+
+        The "Loop until Stopped" option of PowerPoint's Playback tab.
+        """
+        video = self._video
+        return False if video is None else video.cMediaNode.cTn.repeatCount == "indefinite"
+
+    @loop.setter
+    def loop(self, value: bool):
+        self._get_or_add_video().cMediaNode.cTn.repeatCount = "indefinite" if value else None
+
     @lazyproperty
     def media_format(self) -> _MediaFormat:
         """The |_MediaFormat| object for this movie.
@@ -117,6 +154,16 @@ class Movie(_BasePicture):
         The return value is unconditionally `PP_MEDIA_TYPE.MOVIE` in this case.
         """
         return PP_MEDIA_TYPE.MOVIE
+
+    @property
+    def muted(self) -> bool:
+        """|True| when the movie plays without sound. Read/write, default |False|."""
+        video = self._video
+        return False if video is None else video.cMediaNode.mute
+
+    @muted.setter
+    def muted(self, value: bool):
+        self._get_or_add_video().cMediaNode.mute = value
 
     @property
     def poster_frame(self):
@@ -137,6 +184,39 @@ class Movie(_BasePicture):
         case.
         """
         return MSO_SHAPE_TYPE.MEDIA
+
+    @property
+    def volume(self) -> float:
+        """Playback volume as a float between 0.0 (silent) and 1.0 (full). Read/write.
+
+        A movie added by `add_movie()` starts at 0.8. Assigning a value outside 0.0 to 1.0 raises
+        `ValueError`.
+        """
+        video = self._video
+        return 0.5 if video is None else video.cMediaNode.vol
+
+    @volume.setter
+    def volume(self, value: float):
+        self._get_or_add_video().cMediaNode.vol = value
+
+    def _get_or_add_video(self) -> CT_TLMediaNodeVideo:
+        """The `p:video` timing element of this movie, added to the slide when it has none."""
+        slide = self._slide_elm
+        video = slide.get_video(self._pic.shape_id)
+        if video is None:
+            slide.get_or_add_childTnLst().add_video(self._pic.shape_id)
+            video = cast("CT_TLMediaNodeVideo", slide.get_video(self._pic.shape_id))
+        return video
+
+    @property
+    def _slide_elm(self) -> CT_Slide:
+        """The `p:sld` root element this movie lives in."""
+        return cast("CT_Slide", self._pic.xpath("/p:sld")[0])
+
+    @property
+    def _video(self) -> CT_TLMediaNodeVideo | None:
+        """The `p:video` timing element of this movie, `None` when it has none."""
+        return self._slide_elm.get_video(self._pic.shape_id)
 
 
 class Picture(_BasePicture):
