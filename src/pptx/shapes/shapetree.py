@@ -559,6 +559,7 @@ class SlideShapes(_BaseGroupShapes):
         muted: bool | None = None,
         hide_when_not_playing: bool | None = None,
         full_screen: bool | None = None,
+        start_automatically: bool | None = None,
     ) -> GraphicFrame:
         """Return newly added movie shape displaying video in `movie_file`.
 
@@ -600,6 +601,7 @@ class SlideShapes(_BaseGroupShapes):
             ("muted", muted),
             ("hide_when_not_playing", hide_when_not_playing),
             ("full_screen", full_screen),
+            ("start_automatically", start_automatically),
         ):
             if value is not None:
                 setattr(movie, name, value)

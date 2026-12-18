@@ -35,6 +35,7 @@ Feature: Movie shape properties
       | muted                 | False   |
       | hide_when_not_playing | False   |
       | full_screen           | False   |
+      | start_automatically    | False   |
 
 
   Scenario Outline: Assign a playback option of a movie
@@ -49,6 +50,7 @@ Feature: Movie shape properties
       | muted                 | True  |
       | hide_when_not_playing | True  |
       | full_screen           | True  |
+      | start_automatically    | True  |
 
 
   Scenario: Playback options passed to add_movie()

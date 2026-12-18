@@ -13,7 +13,14 @@ from pptx.util import Inches
 
 # ---- the playback options of a movie, as the feature files name them ----
 
-OPTIONS = ("loop", "volume", "muted", "hide_when_not_playing", "full_screen")
+OPTIONS = (
+    "loop",
+    "volume",
+    "muted",
+    "hide_when_not_playing",
+    "full_screen",
+    "start_automatically",
+)
 
 ALL_SET = {
     "loop": True,
@@ -21,6 +28,7 @@ ALL_SET = {
     "muted": True,
     "hide_when_not_playing": True,
     "full_screen": True,
+    "start_automatically": True,
 }
 
 

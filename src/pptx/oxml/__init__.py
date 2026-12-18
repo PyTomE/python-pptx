@@ -409,6 +409,7 @@ from pptx.oxml.slide import (  # noqa: E402
     CT_TLCommonMediaNodeData,
     CT_TLCommonTimeNodeData,
     CT_TLMediaNodeVideo,
+    CT_TLTimeNodeParallel,
 )
 
 register_element_cls("p:bg", CT_Background)
@@ -417,6 +418,7 @@ register_element_cls("p:childTnLst", CT_TimeNodeList)
 register_element_cls("p:cMediaNode", CT_TLCommonMediaNodeData)
 register_element_cls("p:cSld", CT_CommonSlideData)
 register_element_cls("p:cTn", CT_TLCommonTimeNodeData)
+register_element_cls("p:par", CT_TLTimeNodeParallel)
 register_element_cls("p:notes", CT_NotesSlide)
 register_element_cls("p:notesMaster", CT_NotesMaster)
 register_element_cls("p:sld", CT_Slide)

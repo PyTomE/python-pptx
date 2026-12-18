@@ -7,7 +7,12 @@ from typing import TYPE_CHECKING, Callable, cast
 from pptx.oxml import parse_from_template, parse_xml
 from pptx.oxml.dml.fill import CT_GradientFillProperties
 from pptx.oxml.ns import nsdecls
-from pptx.oxml.simpletypes import ST_PositiveFixedPercentage, XsdBoolean, XsdString
+from pptx.oxml.simpletypes import (
+    ST_PositiveFixedPercentage,
+    XsdBoolean,
+    XsdString,
+    XsdUnsignedInt,
+)
 from pptx.oxml.xmlchemy import (
     BaseOxmlElement,
     Choice,
@@ -182,6 +187,32 @@ class CT_Slide(_BaseSlideElement):
         )
         return videos[0] if videos else None
 
+    def autoplay_effects(self, shape_id: int) -> list[CT_TLTimeNodeParallel]:
+        """The "Start: Automatically" effects of movie `shape_id`, outermost `p:par` of each.
+
+        An effect counts when it is a media-call (`playFrom`) effect in the main sequence that
+        starts *after previous* or *with previous*. One that starts *on click* does not.
+        """
+        return self.xpath(
+            "./p:timing//p:cTn[@nodeType='mainSeq']/p:childTnLst/p:par[.//p:cTn["
+            "@presetClass='mediacall' and (@nodeType='afterEffect' or @nodeType='withEffect')"
+            "]//p:cmd[@type='call' and starts-with(@cmd, 'playFrom')]"
+            "/p:cBhvr/p:tgtEl/p:spTgt[@spid='%d']]" % shape_id
+        )
+
+    def remove_autoplay(self, shape_id: int) -> None:
+        """Remove the "Start: Automatically" effects of movie `shape_id`.
+
+        The main sequence is removed with them when no other effect is left in it, so a slide
+        that had no sequence before gets back the timing XML it had.
+        """
+        for effect in self.autoplay_effects(shape_id):
+            effect.getparent().remove(effect)  # pyright: ignore[reportOptionalMemberAccess]
+        if self.xpath("./p:timing//p:cTn[@nodeType='mainSeq']/p:childTnLst/p:par"):
+            return
+        for main_seq in self.xpath("./p:timing//p:seq[p:cTn/@nodeType='mainSeq']"):
+            main_seq.getparent().remove(main_seq)
+
     def get_or_add_childTnLst(self):
         """Return parent element for a new `p:video` child element.
 
@@ -338,12 +369,73 @@ class CT_TimeNodeList(BaseOxmlElement):
         video = parse_xml(video_xml)
         self.append(video)
 
+    def add_autoplay(self, shape_id: int) -> None:
+        """Add a "Start: Automatically" effect for the movie `shape_id` to the main sequence.
+
+        The main sequence is created, at the front of this element, when the slide has none.
+        New `p:cTn` ids are taken past the highest one on the slide instead of renumbering, so a
+        slide that already carries animations keeps every `p:tn/@val` reference it has.
+        """
+        main_cTn = self._get_or_add_main_sequence_cTn()
+        first = self._next_cTn_id
+        effect = parse_xml(
+            self._AUTOPLAY_EFFECT_XML
+            % (nsdecls("p"), first, main_cTn.id, first + 1, first + 2, first + 3, shape_id)
+        )
+        main_cTn.childTnLst.append(effect)
+
+    def _get_or_add_main_sequence_cTn(self) -> CT_TLCommonTimeNodeData:
+        """The `p:cTn` of this slide's main sequence, adding the sequence when there is none."""
+        main_sequence = "./p:seq/p:cTn[@nodeType='mainSeq']"
+        if not self.xpath(main_sequence):
+            seq = cast(
+                BaseOxmlElement,
+                parse_xml(self._MAIN_SEQUENCE_XML % (nsdecls("p"), self._next_cTn_id)),
+            )
+            # ---PowerPoint writes the sequence before the media nodes---
+            self.insert_element_before(seq, "p:video")
+        return self.xpath(main_sequence)[0]
+
     @property
     def _next_cTn_id(self):
         """Return the next available unique ID (int) for p:cTn element."""
         cTn_id_strs = self.xpath("/p:sld/p:timing//p:cTn/@id")
         ids = [int(id_str) for id_str in cTn_id_strs]
         return max(ids) + 1
+
+    # ---the main sequence a slide gets when it has none, as PowerPoint writes it---
+    _MAIN_SEQUENCE_XML = (
+        '<p:seq %s concurrent="1" nextAc="seek">'
+        '<p:cTn id="%d" dur="indefinite" nodeType="mainSeq"><p:childTnLst/></p:cTn>'
+        '<p:prevCondLst><p:cond evt="onPrev" delay="0">'
+        "<p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst>"
+        '<p:nextCondLst><p:cond evt="onNext" delay="0">'
+        "<p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst>"
+        "</p:seq>"
+    )
+
+    # ---"Start: Automatically": a media-call effect, with the ids to fill in: the outer `p:cTn`,
+    # ---the main sequence it waits for, the two nested ones and the command's own `p:cTn`,
+    # ---and the id of the shape it plays
+    _AUTOPLAY_EFFECT_XML = (
+        '<p:par %s><p:cTn id="%d" fill="hold">'
+        '<p:stCondLst><p:cond delay="indefinite"/>'
+        '<p:cond evt="onBegin" delay="0"><p:tn val="%d"/></p:cond></p:stCondLst>'
+        '<p:childTnLst><p:par><p:cTn id="%d" fill="hold">'
+        '<p:stCondLst><p:cond delay="0"/></p:stCondLst>'
+        '<p:childTnLst><p:par><p:cTn id="%d" presetID="1" presetClass="mediacall"'
+        ' presetSubtype="0" fill="hold" nodeType="afterEffect">'
+        '<p:stCondLst><p:cond delay="0"/></p:stCondLst>'
+        '<p:childTnLst><p:cmd type="call" cmd="playFrom(0.0)">'
+        '<p:cBhvr><p:cTn id="%d" dur="indefinite" fill="hold"/>'
+        '<p:tgtEl><p:spTgt spid="%d"/></p:tgtEl></p:cBhvr></p:cmd>'
+        "</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>"
+        "</p:childTnLst></p:cTn></p:par>"
+    )
+
+
+class CT_TLTimeNodeParallel(BaseOxmlElement):
+    """`p:par` element, a time container whose children run in parallel."""
 
 
 class CT_TLMediaNodeVideo(BaseOxmlElement):
@@ -382,6 +474,11 @@ class CT_TLCommonMediaNodeData(BaseOxmlElement):
 class CT_TLCommonTimeNodeData(BaseOxmlElement):
     """`p:cTn` element, one node of the slide's timing tree."""
 
+    childTnLst: CT_TimeNodeList = OneAndOnlyOne(  # pyright: ignore[reportAssignmentType]
+        "p:childTnLst"
+    )
+
+    id: int = RequiredAttribute("id", XsdUnsignedInt)  # pyright: ignore[reportAssignmentType]
     repeatCount: str | None = OptionalAttribute(  # pyright: ignore[reportAssignmentType]
         "repeatCount", XsdString
     )

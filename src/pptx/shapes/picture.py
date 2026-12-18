@@ -166,6 +166,27 @@ class Movie(_BasePicture):
         self._get_or_add_video().cMediaNode.mute = value
 
     @property
+    def start_automatically(self) -> bool:
+        """|True| when the movie starts by itself when its slide appears. Read/write.
+
+        The "Start: Automatically" option of PowerPoint's Playback tab. It is not an attribute but
+        an effect in the slide's main sequence, which is added when this is set |True| (together
+        with the main sequence itself, if the slide has none) and removed when it is set |False|.
+        An effect that starts the movie *on click* does not count, and is left alone.
+        """
+        return bool(self._slide_elm.autoplay_effects(self._pic.shape_id))
+
+    @start_automatically.setter
+    def start_automatically(self, value: bool):
+        slide = self._slide_elm
+        if value:
+            if not slide.autoplay_effects(self._pic.shape_id):
+                self._get_or_add_video()  # ---the effect plays what the video node controls---
+                slide.get_or_add_childTnLst().add_autoplay(self._pic.shape_id)
+            return
+        slide.remove_autoplay(self._pic.shape_id)
+
+    @property
     def poster_frame(self):
         """Return |Image| object containing poster frame for this movie.
 

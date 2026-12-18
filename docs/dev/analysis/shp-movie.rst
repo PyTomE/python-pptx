@@ -120,15 +120,17 @@ Playback options
 
 Most of the options on PowerPoint's *Playback* tab are plain attributes of the
 `p:video` element that `SlideShapes.add_movie()` already writes into the
-slide's `p:timing` tree, so they need no new elements::
+slide's `p:timing` tree, so they need no new elements. The exception is
+*Start: Automatically*, an effect in the slide's main sequence::
 
     >>> movie.loop = True
     >>> movie.volume = 0.3
     >>> movie.muted = True
     >>> movie.hide_when_not_playing = True
     >>> movie.full_screen = True
+    >>> movie.start_automatically = True
 
-The same five options can be passed to `add_movie()` as keyword-only
+The same six options can be passed to `add_movie()` as keyword-only
 arguments, where `None` (the default) leaves PowerPoint's default in place.
 
 +-------------------------+------------------------+------------------------------------------------+
@@ -144,10 +146,12 @@ arguments, where `None` (the default) leaves PowerPoint's default in place.
 +-------------------------+------------------------+------------------------------------------------+
 | `full_screen`           | Play Full Screen       | `p:video/@fullScrn`                            |
 +-------------------------+------------------------+------------------------------------------------+
+| `start_automatically`    | Start: Automatically   | a `mediacall` effect in the main sequence      |
++-------------------------+------------------------+------------------------------------------------+
 
 .. highlight:: xml
 
-All five set at once::
+The five attributes set at once::
 
   <p:video fullScrn="1">
     <p:cMediaNode vol="25000" mute="1" showWhenStopped="0">
@@ -161,6 +165,44 @@ All five set at once::
       </p:tgtEl>
     </p:cMediaNode>
   </p:video>
+
+"Start: Automatically" is a media-call effect in the slide's main sequence,
+the `p:seq` whose `p:cTn` has `nodeType="mainSeq"`. PowerPoint writes the
+sequence in front of the `p:video` node. The effect plays the shape from the
+start (`playFrom(0.0)`) and waits for the sequence (`p:tn val` is the id of
+the sequence's `p:cTn`)::
+
+  <p:par>
+    <p:cTn id="3" fill="hold">
+      <p:stCondLst>
+        <p:cond delay="indefinite"/>
+        <p:cond evt="onBegin" delay="0"><p:tn val="2"/></p:cond>
+      </p:stCondLst>
+      <p:childTnLst>
+        <p:par>
+          <p:cTn id="4" fill="hold">
+            <p:stCondLst><p:cond delay="0"/></p:stCondLst>
+            <p:childTnLst>
+              <p:par>
+                <p:cTn id="5" presetID="1" presetClass="mediacall"
+                       presetSubtype="0" fill="hold" nodeType="afterEffect">
+                  <p:stCondLst><p:cond delay="0"/></p:stCondLst>
+                  <p:childTnLst>
+                    <p:cmd type="call" cmd="playFrom(0.0)">
+                      <p:cBhvr>
+                        <p:cTn id="6" dur="indefinite" fill="hold"/>
+                        <p:tgtEl><p:spTgt spid="6"/></p:tgtEl>
+                      </p:cBhvr>
+                    </p:cmd>
+                  </p:childTnLst>
+                </p:cTn>
+              </p:par>
+            </p:childTnLst>
+          </p:cTn>
+        </p:par>
+      </p:childTnLst>
+    </p:cTn>
+  </p:par>
 
 XML Semantics
 ~~~~~~~~~~~~~
@@ -178,6 +220,22 @@ XML Semantics
 * `repeatCount="indefinite"` is the only value PowerPoint's *Loop until
   Stopped* writes. The property is true for that value and false otherwise.
 
+* The effect needs no duration. `dur="indefinite"` on the command's `p:cTn` is
+  reported by PowerPoint as *after previous* exactly like the real length of the
+  video in milliseconds, so the video file does not have to be read.
+
+* The main sequence is created, at the front of the `p:childTnLst` that also
+  holds the `p:video` nodes, when the slide has none. New `p:cTn` ids are
+  taken one past the highest id on the slide instead of renumbering the tree,
+  so a slide that already carries animations keeps every `p:tn/@val`
+  reference.
+
+* `start_automatically` is true for a media-call effect that starts *after
+  previous* or *with previous*. An effect that starts the movie *on click*
+  does not count, and assigning false leaves it alone. Assigning false removes
+  the effect, and the main sequence with it when no other effect is left, so
+  the XML is what `add_movie()` wrote.
+
 * The `p:video` element is looked up by the shape id in its
   `p:cMediaNode/p:tgtEl/p:spTgt`. A movie loaded from a file that has no
   `p:video` for it reads the defaults; assigning an option adds the element.
@@ -187,17 +245,19 @@ PowerPoint behavior
 ~~~~~~~~~~~~~~~~~~~
 
 Checked with a probe deck in PowerPoint on Windows. PowerPoint keeps every
-attribute above unchanged when it saves its own copy of the deck, and its
-object model (`MediaFormat.Volume`, `MediaFormat.Muted`) confirms volume and
-mute. `PlaySettings.LoopUntilStopped` and `PlaySettings.HideWhileNotPlaying`
-belong to the slide's animation effect: they read 0 for a movie that has no
-*Start: Automatically* effect, although the attribute is kept and the
-Playback tab shows the option. There is no object-model property for full
-screen.
+attribute above unchanged when it saves its own copy of the deck, and it
+writes the main sequence and the effect as they are written here. Its object
+model (`MediaFormat.Volume`, `MediaFormat.Muted`) confirms volume and mute.
+`PlaySettings.PlayOnEntry` reads -1 for a movie with the effect.
 
-Not covered here: *Start: Automatically*, which is a `mediacall` effect in
-the slide's main sequence, and trimming, which lives in the `p14:media`
-extension of the picture.
+`PlaySettings.LoopUntilStopped` and `PlaySettings.HideWhileNotPlaying` belong
+to the slide's animation effect: they read 0 for a movie that has no *Start:
+Automatically* effect, although the attribute is kept and the Playback tab
+shows the option. They read -1 once the effect exists. There is no
+object-model property for full screen.
+
+Not covered here: trimming, which lives in the `p14:media` extension of the
+picture.
 
 
 Poster Frame
