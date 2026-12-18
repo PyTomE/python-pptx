@@ -115,6 +115,91 @@ use of a `<p:timing>` element in the `<p:sld>` element. No "play" button or
 slider control appears when this element is not present.
 
 
+Playback options
+----------------
+
+Most of the options on PowerPoint's *Playback* tab are plain attributes of the
+`p:video` element that `SlideShapes.add_movie()` already writes into the
+slide's `p:timing` tree, so they need no new elements::
+
+    >>> movie.loop = True
+    >>> movie.volume = 0.3
+    >>> movie.muted = True
+    >>> movie.hide_when_not_playing = True
+    >>> movie.full_screen = True
+
+The same five options can be passed to `add_movie()` as keyword-only
+arguments, where `None` (the default) leaves PowerPoint's default in place.
+
++-------------------------+------------------------+------------------------------------------------+
+| Property                | Playback tab           | XML                                            |
++=========================+========================+================================================+
+| `loop`                  | Loop until Stopped     | `p:cMediaNode/p:cTn/@repeatCount="indefinite"` |
++-------------------------+------------------------+------------------------------------------------+
+| `volume` (0.0-1.0)      | Volume                 | `p:cMediaNode/@vol`                            |
++-------------------------+------------------------+------------------------------------------------+
+| `muted`                 | Mute                   | `p:cMediaNode/@mute`                           |
++-------------------------+------------------------+------------------------------------------------+
+| `hide_when_not_playing` | Hide While Not Playing | `p:cMediaNode/@showWhenStopped="0"`            |
++-------------------------+------------------------+------------------------------------------------+
+| `full_screen`           | Play Full Screen       | `p:video/@fullScrn`                            |
++-------------------------+------------------------+------------------------------------------------+
+
+.. highlight:: xml
+
+All five set at once::
+
+  <p:video fullScrn="1">
+    <p:cMediaNode vol="25000" mute="1" showWhenStopped="0">
+      <p:cTn id="2" fill="hold" display="0" repeatCount="indefinite">
+        <p:stCondLst>
+          <p:cond delay="indefinite"/>
+        </p:stCondLst>
+      </p:cTn>
+      <p:tgtEl>
+        <p:spTgt spid="6"/>
+      </p:tgtEl>
+    </p:cMediaNode>
+  </p:video>
+
+XML Semantics
+~~~~~~~~~~~~~
+
+* `vol` is in 1000ths of a percent (100000 is full volume), the
+  `ST_PositiveFixedPercentage` type. The property exposes it as a float
+  between 0.0 and 1.0; a value outside that range raises `ValueError`. The
+  schema default for an absent attribute is 0.5, but `add_movie()` has always
+  written `vol="80000"`, so a new movie reads 0.8.
+
+* `mute`, `showWhenStopped` and `fullScrn` are `xsd:boolean`. Their schema
+  defaults are false, true and false. A property set back to its default
+  removes the attribute, so the XML returns to what `add_movie()` wrote.
+
+* `repeatCount="indefinite"` is the only value PowerPoint's *Loop until
+  Stopped* writes. The property is true for that value and false otherwise.
+
+* The `p:video` element is looked up by the shape id in its
+  `p:cMediaNode/p:tgtEl/p:spTgt`. A movie loaded from a file that has no
+  `p:video` for it reads the defaults; assigning an option adds the element.
+
+
+PowerPoint behavior
+~~~~~~~~~~~~~~~~~~~
+
+Checked with a probe deck in PowerPoint on Windows. PowerPoint keeps every
+attribute above unchanged when it saves its own copy of the deck, and its
+object model (`MediaFormat.Volume`, `MediaFormat.Muted`) confirms volume and
+mute. `PlaySettings.LoopUntilStopped` and `PlaySettings.HideWhileNotPlaying`
+belong to the slide's animation effect: they read 0 for a movie that has no
+*Start: Automatically* effect, although the attribute is kept and the
+Playback tab shows the option. There is no object-model property for full
+screen.
+
+Not covered here: *Start: Automatically*, which is a `mediacall` effect in
+the slide's main sequence, and trimming, which lives in the `p14:media`
+extension of the picture.
+
+
 Poster Frame
 ------------
 
